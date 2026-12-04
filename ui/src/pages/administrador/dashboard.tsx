@@ -149,10 +149,14 @@ function getContrastColor(hexColor: string): string {
 
 function normalizeRows(sectionId: SectionId, rows: DashboardEntity[], addresses: Address[]): DashboardEntity[] {
   if (sectionId === 'customers') {
+    const addressesByCustomer = new Map<number, number>()
+    addresses.forEach((address) => {
+      addressesByCustomer.set(address.clienteId, (addressesByCustomer.get(address.clienteId) ?? 0) + 1)
+    })
     return (rows as Customer[]).map((customer) => ({
       ...customer,
       nombreCompleto: fullName(customer) || customer.email,
-      addresses: addresses.filter((address) => address.clienteId === customer.id).length,
+      addresses: addressesByCustomer.get(customer.id) ?? 0,
     }))
   }
   if (sectionId === 'users') return (rows as Administrator[]).map((admin) => ({ ...admin, nombreCompleto: fullName(admin) || admin.email }))
@@ -167,30 +171,32 @@ function safeFailureMessage(error: unknown, fallback: string): string {
   return error instanceof DashboardApiError ? error.message : fallback
 }
 
-async function loadSection(sectionId: SectionId): Promise<DashboardEntity[]> {
+type DashboardListLoader = <T>(path: string) => Promise<T[]>
+
+async function loadSection(sectionId: SectionId, loadList: DashboardListLoader = getList): Promise<DashboardEntity[]> {
   switch (sectionId) {
     case 'categories': {
       const [active, inactive] = await Promise.all([
-        getList<Category>(`${dashboardPaths.categories}/estado/true`),
-        getList<Category>(`${dashboardPaths.categories}/estado/false`),
+        loadList<Category>(`${dashboardPaths.categories}/estado/true`),
+        loadList<Category>(`${dashboardPaths.categories}/estado/false`),
       ])
       return withId([...active, ...inactive])
     }
     case 'flavors': {
       const [active, inactive] = await Promise.all([
-        getList<Flavor>(dashboardPaths.flavors),
-        getList<Flavor>(`${dashboardPaths.flavors}/disponibilidad/false`),
+        loadList<Flavor>(dashboardPaths.flavors),
+        loadList<Flavor>(`${dashboardPaths.flavors}/disponibilidad/false`),
       ])
       return withId([...active, ...inactive])
     }
     case 'delivery': {
       const [active, inactive] = await Promise.all([
-        getList<DeliveryZone>(`${dashboardPaths.zones}/disponibilidad/true`),
-        getList<DeliveryZone>(`${dashboardPaths.zones}/disponibilidad/false`),
+        loadList<DeliveryZone>(`${dashboardPaths.zones}/disponibilidad/true`),
+        loadList<DeliveryZone>(`${dashboardPaths.zones}/disponibilidad/false`),
       ])
       return withId([...active, ...inactive])
     }
-    default: return getList(paths[sectionId])
+    default: return loadList(paths[sectionId])
   }
 }
 
@@ -814,21 +820,24 @@ export default function Dashboard() {
 
   const selectedSection = useMemo(() => sections.find((section) => section.id === activeSection), [activeSection])
 
-  const loadAuxiliaryData = useCallback(async () => {
-    const [productRows, categoryRows, flavorRows, customerRows, addressRows, zoneRows, orderRows] = await Promise.all([
-      getList<Product>(dashboardPaths.products),
-      loadSection('categories') as Promise<Category[]>,
-      loadSection('flavors') as Promise<Flavor[]>,
-      getList<Customer>(dashboardPaths.customers),
-      getList<Address>(dashboardPaths.addresses),
-      loadSection('delivery') as Promise<DeliveryZone[]>,
-      getList<Order>(dashboardPaths.orders),
-    ])
-    return { productRows, categoryRows, flavorRows, customerRows, addressRows, zoneRows, orderRows }
-  }, [])
+  const getCachedList = useCallback(<T,>(path: string) => queryClient.fetchQuery({
+    queryKey: ['dashboard', path],
+    queryFn: () => getList<T>(path),
+    staleTime: 30_000,
+  }), [queryClient])
 
-  const refresh = useCallback(async (requestId?: number) => {
+  const loadAuxiliaryData = useCallback(async () => {
+    const [productRows, customerRows, orderRows] = await Promise.all([
+      getCachedList<Product>(dashboardPaths.products),
+      getCachedList<Customer>(dashboardPaths.customers),
+      getCachedList<Order>(dashboardPaths.orders),
+    ])
+    return { productRows, customerRows, orderRows }
+  }, [getCachedList])
+
+  const refresh = useCallback(async (requestId?: number, force = false) => {
     const currentRequestId = requestId ?? ++refreshRequestId.current
+    if (force) await queryClient.invalidateQueries({ queryKey: ['dashboard'] })
     if (activeSection === 'overview') {
       setLoading(true)
       setLoadError('')
@@ -836,11 +845,7 @@ export default function Dashboard() {
         const auxiliaryData = await loadAuxiliaryData()
         if (currentRequestId !== refreshRequestId.current) return
         setProducts(auxiliaryData.productRows)
-        setCategories(auxiliaryData.categoryRows)
-        setFlavors(auxiliaryData.flavorRows)
         setCustomers(auxiliaryData.customerRows)
-        setAddresses(auxiliaryData.addressRows)
-        setZones(auxiliaryData.zoneRows)
         setOrders(auxiliaryData.orderRows)
       } catch (error) {
         if (currentRequestId !== refreshRequestId.current) return
@@ -854,7 +859,18 @@ export default function Dashboard() {
     setLoading(true)
     setLoadError('')
     try {
-      const rows = await loadSection(activeSection)
+      let rows: DashboardEntity[]
+      if (activeSection === 'customers') {
+        const [customerRows, addressRows] = await Promise.all([
+          loadSection(activeSection, getCachedList),
+          getCachedList<Address>(dashboardPaths.addresses),
+        ])
+        rows = customerRows
+        if (currentRequestId !== refreshRequestId.current) return
+        setAddresses(addressRows)
+      } else {
+        rows = await loadSection(activeSection, getCachedList)
+      }
       if (currentRequestId !== refreshRequestId.current) return
       setData(rows)
       if (activeSection === 'products' || activeSection === 'inventory') setProducts(rows as Product[])
@@ -873,7 +889,7 @@ export default function Dashboard() {
     } finally {
       if (currentRequestId === refreshRequestId.current) setLoading(false)
     }
-  }, [activeSection, loadAuxiliaryData])
+  }, [activeSection, getCachedList, loadAuxiliaryData, queryClient])
 
   useEffect(() => {
     const requestId = ++refreshRequestId.current
@@ -920,11 +936,13 @@ export default function Dashboard() {
       let editorFlavors = flavors
       let editorOffers = offers
       let editorProducts = products
+      let editorCustomers = customers
+      let editorZones = zones
       if (activeSection === 'products') {
         const [categoryRows, flavorRows, offerRows] = await Promise.all([
-          loadSection('categories') as Promise<Category[]>,
-          loadSection('flavors') as Promise<Flavor[]>,
-          getList<Offer>(dashboardPaths.offers),
+          loadSection('categories', getCachedList) as Promise<Category[]>,
+          loadSection('flavors', getCachedList) as Promise<Flavor[]>,
+          getCachedList<Offer>(dashboardPaths.offers),
         ])
         editorCategories = categoryRows
         editorFlavors = flavorRows
@@ -933,12 +951,26 @@ export default function Dashboard() {
         setFlavors(flavorRows)
         setOffers(offerRows)
       }
+      if (activeSection === 'addresses') {
+        const [customerRows, zoneRows] = await Promise.all([
+          getCachedList<Customer>(dashboardPaths.customers),
+          loadSection('delivery', getCachedList) as Promise<DeliveryZone[]>,
+        ])
+        editorCustomers = customerRows
+        editorZones = zoneRows
+        setCustomers(customerRows)
+        setZones(zoneRows)
+      }
       if (activeSection === 'offers') {
-        editorProducts = await getList<Product>(dashboardPaths.products)
+        editorProducts = await getCachedList<Product>(dashboardPaths.products)
+        setProducts(editorProducts)
+      }
+      if (activeSection === 'stock-history' && !editorProducts.length) {
+        editorProducts = await getCachedList<Product>(dashboardPaths.products)
         setProducts(editorProducts)
       }
       const fields = fieldsFor(activeSection as SectionId, current, {
-        categories: editorCategories, flavors: editorFlavors, customers, zones, products: editorProducts, offers: editorOffers,
+        categories: editorCategories, flavors: editorFlavors, customers: editorCustomers, zones: editorZones, products: editorProducts, offers: editorOffers,
       })
       setModalEntity(current)
       setFormValues(initialValues(activeSection as SectionId, current, fields))
@@ -980,7 +1012,7 @@ export default function Dashboard() {
       const method = isMovement || !modalEntity ? 'POST' : 'PUT'
       await mutate(path, method, payload)
       setModalOpen(false)
-      await refresh()
+      await refresh(undefined, true)
       setDialog({
         kind: 'success',
         title: modalEntity ? 'Cambios guardados' : 'Registro creado',
@@ -1011,7 +1043,7 @@ export default function Dashboard() {
   async function persistRemove(entity: DashboardEntity) {
     try {
       await mutate(`${paths[activeSection as SectionId]}/${entity.id}`, 'DELETE')
-      await refresh()
+      await refresh(undefined, true)
       setDialog({ kind: 'success', title: 'Registro eliminado', message: 'La acción se completó correctamente.' })
     } catch (error) {
       setDialog({ kind: 'error', title: 'No se pudo eliminar', message: safeFailureMessage(error, 'No se pudo completar la acción. Inténtalo nuevamente.') })
@@ -1030,14 +1062,20 @@ export default function Dashboard() {
   }
 
   async function addCustomerAddress(customer: DashboardEntity) {
-    selectSection('addresses')
-    setTimeout(() => {
-      const addressFields = fieldsFor('addresses', undefined, { categories, flavors, customers, zones, products, offers })
-      setModalEntity(undefined)
-      setFormValues({ ...initialValues('addresses', undefined, addressFields), clienteId: String(customer.id) })
-      setFormError('')
-      setModalOpen(true)
-    }, 0)
+    try {
+      const zoneRows = await loadSection('delivery', getCachedList) as DeliveryZone[]
+      setZones(zoneRows)
+      selectSection('addresses')
+      setTimeout(() => {
+        const addressFields = fieldsFor('addresses', undefined, { categories, flavors, customers, zones: zoneRows, products, offers })
+        setModalEntity(undefined)
+        setFormValues({ ...initialValues('addresses', undefined, addressFields), clienteId: String(customer.id) })
+        setFormError('')
+        setModalOpen(true)
+      }, 0)
+    } catch (error) {
+      setDialog({ kind: 'error', title: 'No se pudieron cargar las opciones', message: safeFailureMessage(error, 'Inténtalo nuevamente más tarde.') })
+    }
   }
 
   async function openOrderCreate() {
@@ -1045,11 +1083,11 @@ export default function Dashboard() {
     setOrderSaving(true)
     try {
       const [customerRows, addressRows, productRows, flavorRows, inactiveFlavorRows] = await Promise.all([
-        getList<Customer>(dashboardPaths.customers),
-        getList<Address>(dashboardPaths.addresses),
-        getList<Product>(dashboardPaths.products),
-        getList<Flavor>(dashboardPaths.flavors),
-        getList<Flavor>(`${dashboardPaths.flavors}/disponibilidad/false`),
+        getCachedList<Customer>(dashboardPaths.customers),
+        getCachedList<Address>(dashboardPaths.addresses),
+        getCachedList<Product>(dashboardPaths.products),
+        getCachedList<Flavor>(dashboardPaths.flavors),
+        getCachedList<Flavor>(`${dashboardPaths.flavors}/disponibilidad/false`),
       ])
       setCustomers(customerRows)
       setAddresses(addressRows)
@@ -1067,7 +1105,7 @@ export default function Dashboard() {
     try {
       await mutate(dashboardPaths.orders, 'POST', payload)
       setOrderModal(null)
-      await refresh()
+      await refresh(undefined, true)
       setDialog({ kind: 'success', title: 'Pedido creado', message: 'El pedido se creó correctamente.' })
     } catch (error) {
       setDialog({ kind: 'error', title: 'No se pudo crear el pedido', message: safeFailureMessage(error, 'Inténtalo nuevamente más tarde.') })
@@ -1104,7 +1142,7 @@ export default function Dashboard() {
       }
       setOrderModal(null)
       setSelectedOrder(null)
-      await refresh()
+      await refresh(undefined, true)
       setDialog({ kind: 'success', title: 'Pedido actualizado', message: 'Los estados del pedido se actualizaron correctamente.' })
     } catch (error) {
       setDialog({ kind: 'error', title: 'No se pudo actualizar el pedido', message: safeFailureMessage(error, 'Inténtalo nuevamente más tarde.') })
@@ -1124,7 +1162,7 @@ export default function Dashboard() {
   async function persistRemoveOrder(order: Order) {
     try {
       await mutate(`${dashboardPaths.orders}/${order.id}`, 'DELETE')
-      await refresh()
+      await refresh(undefined, true)
       setDialog({ kind: 'success', title: 'Pedido eliminado', message: 'El pedido se eliminó correctamente.' })
     } catch (error) {
       setDialog({ kind: 'error', title: 'No se pudo eliminar el pedido', message: safeFailureMessage(error, 'No se pudo completar la acción. Inténtalo nuevamente.') })

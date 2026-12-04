@@ -1,10 +1,12 @@
 import Contacto from '../../componets/contacto/Contacto'
+import Hero from '../../componets/home/hero/Hero'
 
 function ContactosPage() {
   return (
-    <div>
+    <>
+      <Hero variant="contact" />
       <Contacto />
-    </div>
+    </>
   )
 }
 

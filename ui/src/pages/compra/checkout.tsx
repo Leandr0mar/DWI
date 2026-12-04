@@ -14,7 +14,6 @@ import {
 import { Link, useNavigate } from 'react-router-dom'
 import { agruparProductos, calcularSubtotal } from '../../componets/common/carrito_flotante/cart-utils'
 import { useLayout } from '../../componets/common/layout/Layout'
-import { AuthApiError, obtenerUsuarioActual, type AuthUser } from '../../services/auth'
 import {
   CheckoutApiError,
   createCheckoutOrder,
@@ -64,11 +63,11 @@ export default function CheckoutPage() {
   const subtotal = calcularSubtotal(carrito)
   const [addresses, setAddresses] = useState<CheckoutAddress[]>([])
   const [deliveryZones, setDeliveryZones] = useState<CheckoutDeliveryZone[]>([])
+  const [addressesLoadFailed, setAddressesLoadFailed] = useState(false)
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null)
   const [addressModalOpen, setAddressModalOpen] = useState(false)
   const [editingAddressId, setEditingAddressId] = useState<number | null>(null)
   const [addressDraft, setAddressDraft] = useState<AddressDraft>(emptyAddressDraft)
-  const [usuario, setUsuario] = useState<AuthUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [savingAddress, setSavingAddress] = useState(false)
   const [savingOrder, setSavingOrder] = useState(false)
@@ -80,25 +79,36 @@ export default function CheckoutPage() {
     let active = true
     setLoading(true)
     setError('')
-    Promise.all([getMyAddresses(), getDeliveryZones(), obtenerUsuarioActual()])
-      .then(([addressRows, zoneRows, user]) => {
+    setAuthRequired(false)
+    Promise.allSettled([getMyAddresses(), getDeliveryZones()])
+      .then(([addressResult, zoneResult]) => {
         if (!active) return
-        setAddresses(addressRows)
-        setDeliveryZones(zoneRows)
-        setUsuario(user)
-        setSelectedAddressId(addressRows.find((address) => address.esPrincipal)?.id ?? addressRows[0]?.id ?? null)
-      })
-      .catch((cause: unknown) => {
-        if (!active) return
-        if ((cause instanceof CheckoutApiError || cause instanceof AuthApiError) && cause.status === 401) {
-          setAuthRequired(true)
-          setError('Inicia sesión con tu cuenta de cliente para continuar.')
-        } else if (cause instanceof CheckoutApiError && cause.status === 403) {
-          setAuthRequired(true)
-          setError('El checkout y la gestión de direcciones están disponibles para cuentas de cliente.')
+
+        const failures: string[] = []
+        let requiresCustomerAuth = false
+        if (addressResult.status === 'fulfilled') {
+          setAddressesLoadFailed(false)
+          setAddresses(addressResult.value)
+          setSelectedAddressId(addressResult.value.find((address) => address.esPrincipal)?.id ?? addressResult.value[0]?.id ?? null)
         } else {
-          setError(cause instanceof Error ? cause.message : 'No se pudieron cargar las opciones de entrega.')
+          setAddressesLoadFailed(true)
+          failures.push(`Direcciones: ${addressResult.reason instanceof Error ? addressResult.reason.message : 'No se pudieron cargar.'}`)
+          if (addressResult.reason instanceof CheckoutApiError && [401, 403].includes(addressResult.reason.status)) {
+            requiresCustomerAuth = true
+          }
         }
+
+        if (zoneResult.status === 'fulfilled') {
+          setDeliveryZones(zoneResult.value)
+        } else {
+          failures.push(`Zonas de reparto: ${zoneResult.reason instanceof Error ? zoneResult.reason.message : 'No se pudieron cargar.'}`)
+          if (zoneResult.reason instanceof CheckoutApiError && [401, 403].includes(zoneResult.reason.status)) {
+            requiresCustomerAuth = true
+          }
+        }
+
+        setAuthRequired(requiresCustomerAuth)
+        setError(failures.join(' '))
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
@@ -108,6 +118,18 @@ export default function CheckoutPage() {
   const selectedZone = deliveryZones.find((zone) => zone.id === selectedAddress?.zonaId) ?? null
   const igv = Math.round((subtotal * 18 / 118) * 100) / 100
   const estimatedTotal = subtotal + (selectedZone?.costoEnvio ?? 0)
+
+  function handleAddressError(cause: unknown, fallback: string) {
+    if (cause instanceof CheckoutApiError && (cause.status === 401 || cause.status === 403)) {
+      setAuthRequired(true)
+      setAddressModalOpen(false)
+      setError(cause.status === 401
+        ? 'Inicia sesión con tu cuenta de cliente para continuar.'
+        : 'El checkout y la gestión de direcciones están disponibles para cuentas de cliente.')
+      return
+    }
+    setError(cause instanceof Error ? cause.message : fallback)
+  }
 
   function openNewAddress() {
     setEditingAddressId(null)
@@ -157,7 +179,7 @@ export default function CheckoutPage() {
       setSelectedAddressId(saved.id)
       setAddressModalOpen(false)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo guardar la dirección.')
+      handleAddressError(cause, 'No se pudo guardar la dirección.')
     } finally {
       setSavingAddress(false)
     }
@@ -172,7 +194,7 @@ export default function CheckoutPage() {
       setAddresses(updated)
       if (selectedAddressId === id) setSelectedAddressId(updated.find((address) => address.esPrincipal)?.id ?? updated[0]?.id ?? null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo eliminar la dirección.')
+      handleAddressError(cause, 'No se pudo eliminar la dirección.')
     }
   }
 
@@ -190,7 +212,7 @@ export default function CheckoutPage() {
       setAddresses((current) => current.map((item) => ({ ...item, esPrincipal: item.id === saved.id })))
       setSelectedAddressId(saved.id)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'No se pudo actualizar la dirección principal.')
+      handleAddressError(cause, 'No se pudo actualizar la dirección principal.')
     }
   }
 
@@ -201,7 +223,11 @@ export default function CheckoutPage() {
     try {
       const pedido = await createCheckoutOrder({
         direccionId: selectedAddress.id,
-        detalles: lineas.map(({ producto, cantidad }) => ({ productoId: producto.id, cantidad })),
+        detalles: lineas.map(({ producto, cantidad }) => ({
+          productoId: producto.id,
+          cantidad,
+          ...(producto.saboresIds?.length ? { saboresIds: producto.saboresIds } : {}),
+        })),
       })
       const confirmation: PurchaseConfirmationData = {
         orderNumber: pedido.id ? String(pedido.id) : pedido.uuid,
@@ -268,13 +294,18 @@ export default function CheckoutPage() {
                   <h2 id="checkout-address-title">Dirección de entrega</h2>
                   <p>Elige dónde quieres recibir tu pedido.</p>
                 </div>
-                <button className="checkout-add-button" type="button" onClick={openNewAddress} disabled={loading || authRequired || deliveryZones.length === 0}><Plus size={16} /> Agregar dirección</button>
+                <button className="checkout-add-button" type="button" onClick={openNewAddress} disabled={loading || authRequired}><Plus size={16} /> Agregar dirección</button>
               </div>
 
-              {loading ? <p className="checkout-no-address">Cargando tus direcciones y zonas de reparto…</p> : addresses.length === 0 ? (
+              {loading ? <p className="checkout-no-address">Cargando tus direcciones y zonas de reparto…</p> : addressesLoadFailed ? (
+                <div className="checkout-no-address">
+                  <p>No se pudieron cargar tus direcciones.</p>
+                  <button type="button" onClick={() => setReloadKey((key) => key + 1)}>Reintentar</button>
+                </div>
+              ) : addresses.length === 0 ? (
                 <div className="checkout-no-address">
                   <p>Aún no tienes direcciones guardadas.</p>
-                  {!authRequired && <button type="button" onClick={openNewAddress} disabled={deliveryZones.length === 0}>Agregar una dirección</button>}
+                  {!authRequired && <button type="button" onClick={openNewAddress} disabled={loading}>Agregar una dirección</button>}
                 </div>
               ) : (
                 <div className="checkout-address-list">
@@ -295,7 +326,7 @@ export default function CheckoutPage() {
                             <span className="checkout-address-line">
                               <strong>{address.alias}</strong>
                               {address.esPrincipal && <span className="checkout-primary-badge">Principal</span>}
-                              <span className="checkout-address-recipient">{usuario?.nombreCompleto}</span>
+                              <span className="checkout-address-recipient">{address.clienteNombre}</span>
                             </span>
                             <span>{address.linea1}{address.linea2 ? `, ${address.linea2}` : ''}</span>
                             <span>{address.zona}, Lima, Perú{address.referencia ? ` · Ref: ${address.referencia}` : ''}</span>
@@ -421,7 +452,8 @@ export default function CheckoutPage() {
                   <input name="alias" value={addressDraft.alias} onChange={(event) => setAddressDraft((current) => ({ ...current, alias: event.target.value }))} placeholder="Casa, oficina..." required maxLength={50} />
                 </label>
                 <label>Distrito
-                  <select name="zonaId" value={addressDraft.zonaId} onChange={(event) => setAddressDraft((current) => ({ ...current, zonaId: event.target.value }))} required>
+                  <select name="zonaId" value={addressDraft.zonaId} onChange={(event) => setAddressDraft((current) => ({ ...current, zonaId: event.target.value }))} required disabled={!deliveryZones.length}>
+                    {!deliveryZones.length && <option value="">No hay zonas de reparto disponibles</option>}
                     {deliveryZones.map((zone) => <option value={zone.id} key={zone.id}>{zone.nombreDistrito} · Envío {moneda(Number(zone.costoEnvio))}</option>)}
                   </select>
                 </label>
@@ -441,7 +473,7 @@ export default function CheckoutPage() {
               </label>
               <div className="checkout-modal-actions">
                 <button type="button" className="checkout-cancel-button" onClick={() => setAddressModalOpen(false)} disabled={savingAddress}>Cancelar</button>
-                <button type="submit" className="checkout-form-submit" disabled={savingAddress}>{savingAddress ? 'Guardando…' : editingAddressId ? 'Guardar cambios' : 'Guardar dirección'}</button>
+                <button type="submit" className="checkout-form-submit" disabled={savingAddress || !deliveryZones.length}>{savingAddress ? 'Guardando…' : editingAddressId ? 'Guardar cambios' : 'Guardar dirección'}</button>
               </div>
             </form>
           </section>

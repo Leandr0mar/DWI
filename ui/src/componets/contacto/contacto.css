@@ -22,23 +22,6 @@
   box-sizing: border-box;
 }
 
-.contacto-heading {
-  max-width: 680px;
-  margin: 0 auto 3rem;
-  text-align: center;
-}
-
-.contacto-eyebrow {
-  display: inline-block;
-  margin-bottom: 0.65rem;
-  color: var(--contacto-blue);
-  font-size: 0.875rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.contacto-heading h1,
 .contacto-faq > h2,
 .contacto-form-heading h2,
 .contacto-exito-card h2 {
@@ -49,11 +32,6 @@
   line-height: 1.3;
 }
 
-.contacto-heading h1 {
-  font-size: clamp(2.25rem, 5vw, 3.25rem);
-}
-
-.contacto-heading p,
 .contacto-form-heading p {
   margin: 0.75rem 0 0;
   color: var(--contacto-muted);
@@ -423,10 +401,6 @@
 @media (max-width: 600px) {
   .contacto-section {
     padding: 3.25rem 1rem;
-  }
-
-  .contacto-heading {
-    margin-bottom: 2rem;
   }
 
   .contacto-info-grid,

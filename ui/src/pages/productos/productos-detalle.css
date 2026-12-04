@@ -39,13 +39,6 @@
   margin: 1.5rem 0;
 }
 
-.placeholder-etiqueta {
-  color: #8c7355;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
 .detalle-datos-modelo > div {
   min-width: 0;
   padding: 0.9rem 1rem;
@@ -137,60 +130,6 @@
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
 }
 
-.detalle-galeria-minaturas {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.75rem;
-}
-
-.miniatura {
-  width: 100%;
-  height: 80px;
-  object-fit: cover;
-  border-radius: 10px;
-  cursor: pointer;
-  border: 2px solid transparent;
-  transition: all 0.2s;
-  opacity: 0.7;
-}
-
-.miniatura.active, .miniatura:hover {
-  border-color: #2563eb;
-  opacity: 1;
-}
-
-.miniatura-placeholder {
-  min-width: 0;
-  height: 80px;
-  display: grid;
-  place-items: center;
-  padding: 0.35rem;
-  overflow: hidden;
-  border: 2px solid transparent;
-  border-radius: 10px;
-  background: #f4f0ec;
-  color: #8b8177;
-  font-size: 0.7rem;
-  text-align: center;
-  cursor: pointer;
-  transition: border-color 0.2s, opacity 0.2s;
-}
-
-.miniatura-placeholder img {
-  width: 100%;
-  height: 100%;
-  border-radius: 6px;
-  object-fit: cover;
-}
-
-.miniatura-placeholder.active {
-  border-color: #2563eb;
-}
-
-.miniatura-placeholder:not(.active) {
-  opacity: 0.8;
-}
-
 /* Columna de Información */
 .detalle-linea-header {
   display: flex;
@@ -220,57 +159,56 @@
   margin-bottom: 0.75rem;
 }
 
-.detalle-rating-box {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-bottom: 1.25rem;
-  font-size: 0.9rem;
-}
-
-.estrellas {
-  color: #f59e0b;
-  letter-spacing: 2px;
-}
-
-.estrellas-placeholder {
-  color: #c6b9a8;
-}
-
-.rating-num {
-  font-weight: 700;
-  color: #333;
-}
-
-.rating-reviews {
-  color: #666;
-}
-
 .detalle-precio-box {
   display: flex;
-  align-items: baseline;
-  gap: 1rem;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
   margin-bottom: 1.25rem;
   background: #f4f0ec;
   padding: 0.85rem 1.25rem;
   border-radius: 12px;
 }
 
+.detalle-precio-valores,
+.detalle-precio-detalles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.85rem;
+  min-width: 0;
+}
+
+.detalle-precio-detalles {
+  justify-content: space-between;
+}
+
 .precio-actual {
-  font-size: 2rem;
-  font-weight: 900;
   color: #1e1e1e;
+  font-size: clamp(1.7rem, 5vw, 2rem);
+  font-weight: 900;
+  line-height: 1.1;
 }
 
 .precio-original {
   color: #85796e;
-  font-size: 1.1rem;
+  font-size: 1rem;
   text-decoration: line-through;
+}
+
+.precio-descuento {
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  background: #b8342b;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 800;
 }
 
 .iva-tag {
   font-size: 0.8rem;
   color: #666;
+  overflow-wrap: anywhere;
 }
 
 .litro-tag {
@@ -283,71 +221,121 @@
   color: #444;
 }
 
+.detalle-presentacion {
+  width: fit-content;
+  margin: -0.5rem 0 1.25rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 6px;
+  background: #e7e2dc;
+  color: #444;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.detalle-sabores {
+  min-width: 0;
+  margin: 0 0 1.5rem;
+  padding: 1rem;
+  border: 1px solid #ead9bd;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.detalle-sabores legend {
+  padding: 0 0.35rem;
+  color: #765d4d;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.detalle-sabores-encabezado {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.7rem;
+  color: #765d4d;
+  font-size: 0.8rem;
+}
+
+.detalle-sabores-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.detalle-sabor-opcion {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #dcd6d0;
+  border-radius: 999px;
+  background: #fff;
+  color: #6f5c4c;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.detalle-sabor-opcion > .detalle-sabor-check {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f4f0ec;
+  color: #8c7355;
+  font-size: 0.75rem;
+}
+
+.detalle-sabor-opcion > .detalle-sabor-muestra {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  border: 1px solid #00000020;
+  border-radius: 50%;
+}
+
+.detalle-sabor-opcion.is-selected {
+  border-color: #b66f17;
+  background: #fff3dc;
+  color: #704717;
+}
+
+.detalle-sabor-opcion.is-selected > .detalle-sabor-check {
+  background: #d98a19;
+  color: #fff;
+}
+
+.detalle-sabor-opcion:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.detalle-sabor-opcion:focus-visible {
+  outline: 2px solid #d98a19;
+  outline-offset: 2px;
+}
+
+.detalle-sabores-ayuda,
+.detalle-sabores-error {
+  display: block;
+  margin-top: 0.65rem;
+  color: #8c7355;
+  font-size: 0.78rem;
+}
+
+.detalle-sabores-error {
+  color: #a52c22;
+}
+
 .detalle-descripcion-texto {
   font-size: 0.95rem;
   line-height: 1.6;
   color: #555;
   margin-bottom: 1.5rem;
-}
-
-/* Presentación Seccion */
-.presentacion-seccion {
-  margin-bottom: 1.5rem;
-}
-
-.presentacion-label-titulo {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #555;
-  margin-bottom: 0.75rem;
-  text-transform: uppercase;
-}
-
-.presentacion-opciones-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.5rem;
-}
-
-.pres-btn {
-  background: #fff;
-  border: 1px solid #dcd6d0;
-  border-radius: 10px;
-  padding: 0.6rem 0.4rem;
-  text-align: center;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  transition: all 0.2s;
-}
-
-.pres-btn strong {
-  font-size: 0.8rem;
-  color: #333;
-}
-
-.pres-btn span {
-  font-size: 0.7rem;
-  color: #777;
-}
-
-.pres-btn.active {
-  border-color: #2563eb;
-  background: #eff6ff;
-}
-
-.pres-btn.active strong {
-  color: #1d4ed8;
-}
-
-.pres-btn-futuro {
-  cursor: not-allowed;
-  border-style: dashed;
-  background: #faf9f7;
-  opacity: 0.75;
 }
 
 /* Acciones Compra */
@@ -415,92 +403,8 @@
   opacity: 0.6;
 }
 
-.btn-accion-comprar {
-  background: #2563eb;
-  color: #fff;
-  border: none;
-  font-weight: 700;
-  height: 48px;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.btn-accion-comprar:hover {
-  background: #1d4ed8;
-}
-
-.btn-accion-comprar:disabled,
-.share-icons button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
 .contador-cantidad-box:has(.btn-cont:disabled) {
   opacity: 0.7;
-}
-
-/* Beneficios */
-.detalle-beneficios-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.75rem;
-  background: #f4f0ec;
-  padding: 1rem;
-  border-radius: 12px;
-  margin-bottom: 1.25rem;
-}
-
-.beneficio-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.ben-icon {
-  font-size: 1.3rem;
-}
-
-.beneficio-item strong {
-  display: block;
-  font-size: 0.75rem;
-  color: #2c2c2c;
-}
-
-.beneficio-item p {
-  font-size: 0.7rem;
-  color: #666;
-  margin: 0;
-}
-
-.compartir-row {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  font-size: 0.85rem;
-  color: #666;
-}
-
-.share-icons {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.share-icons button {
-  background: #fff;
-  border: 1px solid #dcd6d0;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.85rem;
-}
-
-.share-icons button:hover {
-  background: #f0ebe6;
 }
 
 /* Sección Relacionados */
@@ -559,21 +463,6 @@
   width: 100%;
   height: 190px;
   object-fit: cover;
-}
-
-.rel-img-placeholder {
-  min-height: 190px;
-  display: grid;
-  place-items: center;
-  color: #8b8177;
-  background: repeating-linear-gradient(135deg, #f4f0ec, #f4f0ec 12px, #eee8df 12px, #eee8df 24px);
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
-.rel-card-placeholder:hover {
-  transform: none;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.04);
 }
 
 .tag-card-s {
@@ -660,9 +549,6 @@
     align-items: start;
   }
   .detalle-acciones-compra {
-    grid-template-columns: 1fr;
-  }
-  .detalle-beneficios-grid {
     grid-template-columns: 1fr;
   }
 }

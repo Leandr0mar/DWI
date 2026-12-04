@@ -33,9 +33,9 @@ export default function Login() {
     login.mutate({ email, password });
   }
 
-  function populateDemoCredentials(demoEmail: string) {
+  function populateDemoCredentials(demoEmail: string, demoPassword = "Cremissimo123!") {
     setEmail(demoEmail);
-    setPassword("Cremissimo123!");
+    setPassword(demoPassword);
     setFormError("");
   }
 
@@ -96,7 +96,7 @@ export default function Login() {
               type="button"
               className="auth-demo-button"
               disabled={login.isPending}
-              onClick={() => populateDemoCredentials("ana.garcia@cremissimo.test")}
+              onClick={() => populateDemoCredentials("david@gmail.com", "@David123")}
             >
               Usar cuenta de usuario
             </button>

@@ -5,6 +5,10 @@ import heroBackground1 from '../../../assets/hero/img1.jpg'
 import heroBackground2 from '../../../assets/hero/img2.jpg'
 import heroBackground3 from '../../../assets/hero/img3.webp'
 
+interface HeroProps {
+  variant?: 'home' | 'contact'
+}
+
 const heroImages = [
   {
     src: heroBackground1,
@@ -20,7 +24,23 @@ const heroImages = [
   },
 ]
 
-export default function Hero() {
+export default function Hero({ variant = 'home' }: HeroProps) {
+  const isContactPage = variant === 'contact'
+  const copy = isContactPage
+    ? {
+        sectionId: 'contactos-hero',
+        titleId: 'contactos-hero-title',
+        titleStart: '¿Tienes una consulta?',
+        titleHighlight: 'Estamos para ayudarte',
+        description: 'Escríbenos por consultas, pedidos especiales o eventos. Nuestro equipo estará encantado de atenderte.',
+      }
+    : {
+        sectionId: 'inicio',
+        titleId: 'hero-title',
+        titleStart: 'El sabor de lo',
+        titleHighlight: 'bien hecho',
+        description: 'Helados cremosos preparados para convertir cualquier día en una pequeña celebración. Elaborados con ingredientes naturales y el amor de siempre.',
+      }
   const [activeImage, setActiveImage] = useState(0)
 
   useEffect(() => {
@@ -33,9 +53,9 @@ export default function Hero() {
 
   return (
     <section
-      id="inicio"
+      id={copy.sectionId}
       className="hero-section"
-      aria-labelledby="hero-title"
+      aria-labelledby={copy.titleId}
     >
       <div className="hero-bg" aria-live="polite">
         {heroImages.map((image, index) => (
@@ -60,22 +80,33 @@ export default function Hero() {
           {/* Contenido principal */}
         <div className="hero-content">
 
-          <h1 id="hero-title" className="hero-title">
-            El sabor de lo<br />
-            <span className="hero-title-highlight">bien hecho</span>
+          <h1 id={copy.titleId} className="hero-title">
+            {copy.titleStart}<br />
+            <span className="hero-title-highlight">{copy.titleHighlight}</span>
           </h1>
 
-          <p className="hero-description">
-            Helados cremosos preparados para convertir cualquier día en una pequeña celebración. Elaborados con ingredientes naturales y el amor de siempre.
-          </p>
+          <p className="hero-description">{copy.description}</p>
 
           <div className="hero-buttons">
-            <Link to="/productos" className="hero-btn-primary">
-              Explorar sabores
-            </Link>
-            <Link to="/nosotros" className="hero-btn-secondary">
-              Nuestra Historia
-            </Link>
+            {isContactPage ? (
+              <>
+                <a href="#contacto-form" className="hero-btn-primary">
+                  Enviar un mensaje
+                </a>
+                <a href="#contacto-info" className="hero-btn-secondary">
+                  Ver contacto
+                </a>
+              </>
+            ) : (
+              <>
+                <Link to="/productos" className="hero-btn-primary">
+                  Explorar sabores
+                </Link>
+                <Link to="/nosotros" className="hero-btn-secondary">
+                  Nuestra Historia
+                </Link>
+              </>
+            )}
           </div>
 
         </div>

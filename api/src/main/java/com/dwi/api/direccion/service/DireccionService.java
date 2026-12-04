@@ -97,7 +97,8 @@ public class DireccionService {
     }
 
     public List<DireccionAdminDTO> obtenerDireccionesDelUsuario(String email) {
-        return obtenerDireccionesDeCliente(obtenerClientePorEmail(email).getId()).stream()
+        Cliente cliente = obtenerClientePorEmail(email);
+        return direccionRepository.findByCliente(cliente).stream()
                 .map(this::toAdminDto)
                 .toList();
     }

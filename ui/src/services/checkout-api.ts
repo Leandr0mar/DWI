@@ -31,7 +31,7 @@ export interface CheckoutDeliveryZone {
 
 export interface CheckoutOrderPayload {
   direccionId: number
-  detalles: { productoId: number; cantidad: number }[]
+  detalles: { productoId: number; cantidad: number; saboresIds?: number[] }[]
 }
 
 export interface CheckoutOrder {

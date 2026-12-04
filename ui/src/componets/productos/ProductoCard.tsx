@@ -5,6 +5,7 @@ export interface Producto {
   id: number
   nombre: string
   sabor: string
+  saboresIds?: number[]
   precio: number
   imagen: string
   stockDisponible?: number

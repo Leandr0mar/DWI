@@ -75,21 +75,11 @@ function Contacto() {
   }
 
   return (
-    <section className="contacto-section" aria-labelledby="contacto-title">
-      {/* Encabezado */}
-      <div className="contacto-heading">
-        <span className="contacto-eyebrow">Hablemos</span>
-        <h1 id="contacto-title">Contáctanos</h1>
-        <p>
-          ¿Tienes una duda, un pedido especial o quieres celebrar con nuestros helados?
-          Escríbenos y te responderemos a la brevedad.
-        </p>
-      </div>
-
+    <section className="contacto-section" aria-label="Información y formulario de contacto">
       <div className="contacto-layout">
         {/* Columna Izquierda: Datos, WhatsApp y Mapa */}
         <div className="contacto-sidebar">
-          <div className="contacto-info-grid">
+          <div className="contacto-info-grid" id="contacto-info">
             {datosContacto.map((dato) => (
               <div className="contacto-info-card" key={dato.titulo}>
                 <span className="contacto-info-icon" aria-hidden="true">{dato.icono}</span>
@@ -149,7 +139,7 @@ function Contacto() {
                 <h2>Envíanos un mensaje</h2>
                 <p>Completa el formulario y nos pondremos en contacto contigo.</p>
               </div>
-              <form className="contacto-form" onSubmit={handleSubmit}>
+              <form id="contacto-form" className="contacto-form" onSubmit={handleSubmit}>
                 <div className="contacto-row">
                   <div className="form-group">
                     <label htmlFor="nombre">Nombre completo</label>

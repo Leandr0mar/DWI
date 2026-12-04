@@ -21,10 +21,32 @@ interface ProductoDetalle {
   maxSabores: number
   stockDisponible: number
   categoria: string
+  saboresIds: number[]
   sabores: string[]
   urlImagen: string | null
   pesoVolumen: string | null
   tipoPresentacion: string | null
+}
+
+interface SaborDisponible {
+  id: number
+  nombre: string
+  colorHex?: string | null
+}
+
+function validHexColor(value: string | null | undefined): string | undefined {
+  const color = value?.trim()
+  return color && /^#(?:[a-f\d]{3}|[a-f\d]{6})$/i.test(color) ? color : undefined
+}
+
+function getContrastColor(hexColor: string): string {
+  const hex = hexColor.slice(1)
+  const normalizedHex = hex.length === 3 ? hex.split('').map((digit) => digit + digit).join('') : hex
+  const channels = [0, 2, 4].map((index) => parseInt(normalizedHex.slice(index, index + 2), 16) / 255)
+  const [red, green, blue] = channels.map((channel) => (
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  ))
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.179 ? '#33261c' : '#ffffff'
 }
 
 async function fetchProducto(uuid: string): Promise<ProductoDetalle> {
@@ -38,16 +60,28 @@ async function fetchProducto(uuid: string): Promise<ProductoDetalle> {
   return response.json() as Promise<ProductoDetalle>
 }
 
+async function fetchSaboresDisponibles(): Promise<SaborDisponible[]> {
+  const response = await fetch(`${API_BASE_URL}/api/v1/catalogo/sabores`)
+  if (!response.ok) throw new Error(`No se pudieron cargar los sabores (HTTP ${response.status}).`)
+  return response.json() as Promise<SaborDisponible[]>
+}
+
 export default function ProductosDetalle() {
   const { uuid } = useParams<{ uuid: string }>()
   const { agregarAlCarrito } = useLayout()
   const [cantidad, setCantidad] = useState(1)
-  const [imagenActiva, setImagenActiva] = useState(0)
+  const [seleccionSabores, setSeleccionSabores] = useState<{ productoId: number; ids: number[] } | null>(null)
   const productoQuery = useQuery({
     queryKey: ['producto-catalogo', uuid],
     queryFn: () => fetchProducto(uuid!),
     enabled: Boolean(uuid),
     retry: false,
+  })
+  const saboresQuery = useQuery({
+    queryKey: ['sabores-catalogo'],
+    queryFn: fetchSaboresDisponibles,
+    enabled: Boolean(productoQuery.data?.saboresIds.length),
+    staleTime: 5 * 60_000,
   })
 
   if (productoQuery.isPending) {
@@ -67,14 +101,23 @@ export default function ProductosDetalle() {
   const producto = productoQuery.data
   const precioFinal = producto.precioFinal ?? producto.precioBase
   const imagen = producto.urlImagen?.trim() || imagenProductoPredeterminada
-  const sabores = producto.sabores.length > 0 ? producto.sabores.join(', ') : 'Sin sabores asignados'
+  const saboresDisponibles = (saboresQuery.data ?? [])
+    .filter((sabor) => producto.saboresIds.includes(sabor.id))
+    .sort((left, right) => left.nombre.localeCompare(right.nombre, 'es'))
+  const flavorLimit = Math.min(producto.maxSabores, saboresDisponibles.length)
+  const selectedFlavorIds = seleccionSabores?.productoId === producto.id ? seleccionSabores.ids : []
+  const saboresSeleccionados = saboresDisponibles.filter((sabor) => selectedFlavorIds.includes(sabor.id))
   const productoDisponible = producto.stockDisponible > 0
+  const saboresPendientes = producto.saboresIds.length > 0 && saboresQuery.isPending
+  const errorSabores = producto.saboresIds.length > 0 && saboresQuery.isError
+  const requiereSabor = saboresDisponibles.length > 0 && flavorLimit > 0
 
   function agregarProducto() {
     const itemCarrito: Producto = {
       id: producto.id,
       nombre: producto.nombre,
-      sabor: sabores,
+      sabor: saboresSeleccionados.map((sabor) => sabor.nombre).join(', ') || 'Sin sabor',
+      ...(saboresSeleccionados.length ? { saboresIds: saboresSeleccionados.map((sabor) => sabor.id) } : {}),
       precio: precioFinal,
       imagen,
       stockDisponible: producto.stockDisponible,
@@ -104,22 +147,6 @@ export default function ProductosDetalle() {
               <span className="badge-temporada">{productoDisponible ? 'Disponible' : 'Agotado'}</span>
             </div>
 
-            <div className="detalle-galeria-minaturas" aria-label="Galería del producto">
-              {[0, 1, 2, 3].map((indice) => (
-                <button
-                  key={indice}
-                  type="button"
-                  className={`miniatura-placeholder${imagenActiva === indice ? ' active' : ''}`}
-                  onClick={() => setImagenActiva(indice)}
-                  aria-label={indice === 0 ? 'Ver imagen disponible' : `Imagen ${indice + 1}, próximamente`}
-                  aria-pressed={imagenActiva === indice}
-                >
-                  {indice === 0
-                    ? <img src={imagen} alt="" onError={(event) => { event.currentTarget.src = imagenProductoPredeterminada }} />
-                    : <span>Próximamente</span>}
-                </button>
-              ))}
-            </div>
           </div>
 
           <div className="detalle-col-info">
@@ -130,41 +157,71 @@ export default function ProductosDetalle() {
 
             <h1 className="detalle-titulo-producto">{producto.nombre}</h1>
 
-            <div className="detalle-rating-box" aria-label="Valoraciones próximamente">
-              <span className="estrellas estrellas-placeholder" aria-hidden="true">☆☆☆☆☆</span>
-              <span className="rating-reviews">Valoraciones próximamente</span>
+            <div className={`detalle-precio-box${producto.porcentajeDescuento != null ? ' detalle-precio-box--oferta' : ''}`}>
+              <div className="detalle-precio-valores">
+                {producto.porcentajeDescuento != null && <span className="precio-original">S/ {producto.precioBase.toFixed(2)}</span>}
+                <span className="precio-actual">S/ {precioFinal.toFixed(2)}</span>
+                {producto.porcentajeDescuento != null && <span className="precio-descuento">-{producto.porcentajeDescuento}%</span>}
+              </div>
+              <div className="detalle-precio-detalles">
+                <span className="iva-tag">{producto.porcentajeDescuento != null ? `${producto.nombreOferta || 'Oferta'} · IGV incluido` : 'IGV incluido'}</span>
+                {producto.pesoVolumen && <span className="litro-tag">{producto.pesoVolumen}</span>}
+              </div>
             </div>
 
-            <div className="detalle-precio-box">
-              {producto.porcentajeDescuento != null && <span className="precio-original">S/ {producto.precioBase.toFixed(2)}</span>}
-              <span className="precio-actual">S/ {precioFinal.toFixed(2)}</span>
-              <span className="iva-tag">{producto.porcentajeDescuento != null ? `${producto.nombreOferta || 'Oferta'} · ${producto.porcentajeDescuento}% de descuento · IGV incluido` : 'IGV incluido'}</span>
-              {producto.pesoVolumen && <span className="litro-tag">{producto.pesoVolumen}</span>}
-            </div>
+            {producto.descripcion && <p className="detalle-descripcion-texto">{producto.descripcion}</p>}
 
-            <p className="detalle-descripcion-texto">
-              {producto.descripcion || 'La descripción de este producto estará disponible próximamente.'}
-            </p>
+            {producto.tipoPresentacion && <div className="detalle-presentacion">{producto.tipoPresentacion}</div>}
 
-            <section className="presentacion-seccion" aria-labelledby="presentacion-titulo">
-              <div className="presentacion-label-titulo">
-                <span id="presentacion-titulo">Presentación disponible</span>
-                <span className="placeholder-etiqueta">Otras opciones próximamente</span>
-              </div>
-              <div className="presentacion-opciones-grid">
-                <div className="pres-btn active" aria-current="true">
-                  <strong>{producto.tipoPresentacion || 'Presentación actual'}</strong>
-                  <span>{producto.pesoVolumen || 'Tamaño no especificado'}</span>
-                </div>
-                <div className="pres-btn pres-btn-futuro" aria-disabled="true">
-                  <strong>Más opciones</strong>
-                  <span>Próximamente</span>
-                </div>
-              </div>
-            </section>
+            {producto.saboresIds.length > 0 && <fieldset className="detalle-sabores">
+              <legend>Elige tus sabores</legend>
+              {saboresPendientes ? <p role="status">Cargando sabores…</p> : errorSabores ? (
+                <p className="detalle-sabores-error" role="alert">No se pudieron cargar los sabores. Inténtalo nuevamente.</p>
+              ) : saboresDisponibles.length ? (
+                <>
+                  <div className="detalle-sabores-encabezado">
+                    <span>{flavorLimit === 1 ? 'Selecciona un sabor' : `Selecciona hasta ${flavorLimit} sabores`}</span>
+                    <span aria-live="polite">{selectedFlavorIds.length} / {flavorLimit}</span>
+                  </div>
+                  <div className="detalle-sabores-opciones" role="group" aria-label="Sabores disponibles">
+                    {saboresDisponibles.map((sabor) => {
+                      const seleccionado = selectedFlavorIds.includes(sabor.id)
+                      const limiteAlcanzado = !seleccionado && selectedFlavorIds.length >= flavorLimit
+                      const colorHex = validHexColor(sabor.colorHex)
+                      return <button
+                        key={sabor.id}
+                        type="button"
+                        className={`detalle-sabor-opcion${seleccionado ? ' is-selected' : ''}`}
+                        aria-pressed={seleccionado}
+                        disabled={limiteAlcanzado}
+                        style={colorHex ? {
+                          borderColor: colorHex,
+                          ...(seleccionado ? { backgroundColor: colorHex, color: getContrastColor(colorHex) } : {}),
+                        } : undefined}
+                        onClick={() => setSeleccionSabores((actual) => {
+                          const ids = actual?.productoId === producto.id ? actual.ids : []
+                          return {
+                            productoId: producto.id,
+                            ids: seleccionado ? ids.filter((id) => id !== sabor.id) : [...ids, sabor.id],
+                          }
+                        })}
+                      >
+                        <span
+                          className="detalle-sabor-check"
+                          aria-hidden="true"
+                          style={colorHex && seleccionado ? { backgroundColor: getContrastColor(colorHex), color: colorHex } : undefined}
+                        >{seleccionado ? '✓' : '+'}</span>
+                        <span className="detalle-sabor-muestra" aria-hidden="true" style={colorHex ? { backgroundColor: colorHex } : undefined} />
+                        {sabor.nombre}
+                      </button>
+                    })}
+                  </div>
+                  {requiereSabor && selectedFlavorIds.length === 0 && <small className="detalle-sabores-ayuda">Elige al menos un sabor para añadir el producto.</small>}
+                </>
+              ) : <p>Este producto no tiene sabores disponibles para seleccionar.</p>}
+            </fieldset>}
 
             <dl className="detalle-datos-modelo">
-              <div><dt>Sabores disponibles</dt><dd>{sabores}</dd></div>
               <div><dt>Máximo de sabores</dt><dd>{producto.maxSabores}</dd></div>
               <div><dt>Disponibilidad</dt><dd>{productoDisponible ? `Disponible (${producto.stockDisponible})` : 'Agotado'}</dd></div>
             </dl>
@@ -175,25 +232,9 @@ export default function ProductosDetalle() {
                 <span className="num-cont" aria-live="polite">{cantidad}</span>
                 <button type="button" className="btn-cont" aria-label="Aumentar cantidad" onClick={() => setCantidad((actual) => Math.min(producto.stockDisponible, actual + 1))} disabled={cantidad >= producto.stockDisponible}>+</button>
               </div>
-              <button className="btn-accion-cesta" onClick={agregarProducto} disabled={!productoDisponible}>
+              <button className="btn-accion-cesta" onClick={agregarProducto} disabled={!productoDisponible || saboresPendientes || errorSabores || (requiereSabor && selectedFlavorIds.length === 0)}>
                 {productoDisponible ? '🛒 Añadir al carrito' : 'Producto agotado'}
               </button>
-              <button className="btn-accion-comprar" type="button" disabled title="Esta opción estará disponible próximamente">Comprar ahora · Próximamente</button>
-            </div>
-
-            <div className="detalle-beneficios-grid">
-              <div className="beneficio-item"><span className="ben-icon" aria-hidden="true">🚚</span><div><strong>Información de envío</strong><p>Próximamente</p></div></div>
-              <div className="beneficio-item"><span className="ben-icon" aria-hidden="true">❄️</span><div><strong>Conservación</strong><p>Detalles próximamente</p></div></div>
-              <div className="beneficio-item"><span className="ben-icon" aria-hidden="true">✦</span><div><strong>Más detalles</strong><p>Próximamente</p></div></div>
-            </div>
-
-            <div className="compartir-row">
-              <span>Compartir producto</span>
-              <div className="share-icons" aria-label="Opciones para compartir próximamente">
-                <button type="button" disabled aria-label="Compartir próximamente">↗</button>
-                <button type="button" disabled aria-label="Compartir próximamente">✉</button>
-                <span className="placeholder-etiqueta">Próximamente</span>
-              </div>
             </div>
           </div>
         </div>
@@ -206,10 +247,6 @@ export default function ProductosDetalle() {
               <div className="rel-img-box"><img src={imagenProductoPredeterminada} alt="" /><span className="tag-card-s">Catálogo</span></div>
               <div className="rel-info"><h3>Ver todos los productos</h3><p>Consulta las opciones disponibles en nuestro catálogo.</p><div className="rel-footer-card"><span className="rel-precio">Explorar</span><span className="btn-mini-agregar">Ver catálogo →</span></div></div>
             </Link>
-            <div className="rel-card rel-card-placeholder" aria-label="Productos relacionados próximamente">
-              <div className="rel-img-box rel-img-placeholder"><span>Próximamente</span></div>
-              <div className="rel-info"><h3>Productos relacionados</h3><p>Las recomendaciones se integrarán cuando estén disponibles en la API.</p><div className="rel-footer-card"><span className="rel-precio">Próximamente</span></div></div>
-            </div>
           </div>
         </section>
       </main>
