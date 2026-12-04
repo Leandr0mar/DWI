@@ -2,12 +2,16 @@ import { useEffect, useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
+  CreditCard,
   LockKeyhole,
   MapPin,
+  Pencil,
   Plus,
   ShieldCheck,
   ShoppingBag,
   Tag,
+  Trash2,
   Truck,
   X,
 } from 'lucide-react'
@@ -43,6 +47,21 @@ interface AddressDraft {
   isPrimary: boolean
 }
 
+interface DemoPaymentMethod {
+  id: string
+  alias: string
+  lastFour: string
+}
+
+interface PaymentDraft {
+  alias: string
+  lastFour: string
+  cardholderName: string
+  cardNumber: string
+  expiry: string
+  cvv: string
+}
+
 const emptyAddressDraft: AddressDraft = {
   alias: '',
   zonaId: '',
@@ -50,6 +69,24 @@ const emptyAddressDraft: AddressDraft = {
   line2: '',
   reference: '',
   isPrimary: false,
+}
+
+const emptyPaymentDraft: PaymentDraft = {
+  alias: '',
+  lastFour: '',
+  cardholderName: '',
+  cardNumber: '',
+  expiry: '',
+  cvv: '',
+}
+
+function formatCardNumber(value: string) {
+  return value.replace(/\D/g, '').slice(0, 19).replace(/(\d{4})(?=\d)/g, '$1 ')
+}
+
+function formatExpiry(value: string) {
+  const digits = value.replace(/\D/g, '').slice(0, 4)
+  return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits
 }
 
 function moneda(valor: number) {
@@ -66,6 +103,12 @@ export default function CheckoutPage() {
   const [addressesLoadFailed, setAddressesLoadFailed] = useState(false)
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null)
   const [addressModalOpen, setAddressModalOpen] = useState(false)
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false)
+  const [paymentMethods, setPaymentMethods] = useState<DemoPaymentMethod[]>([])
+  const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState<string | null>(null)
+  const [editingPaymentMethodId, setEditingPaymentMethodId] = useState<string | null>(null)
+  const [paymentDraft, setPaymentDraft] = useState<PaymentDraft>(emptyPaymentDraft)
+  const [paymentFormError, setPaymentFormError] = useState('')
   const [editingAddressId, setEditingAddressId] = useState<number | null>(null)
   const [addressDraft, setAddressDraft] = useState<AddressDraft>(emptyAddressDraft)
   const [loading, setLoading] = useState(true)
@@ -216,6 +259,86 @@ export default function CheckoutPage() {
     }
   }
 
+  function closePaymentModal() {
+    setPaymentModalOpen(false)
+    setEditingPaymentMethodId(null)
+    setPaymentDraft(emptyPaymentDraft)
+    setPaymentFormError('')
+  }
+
+  function openNewPaymentMethod() {
+    setEditingPaymentMethodId(null)
+    setPaymentDraft(emptyPaymentDraft)
+    setPaymentFormError('')
+    setPaymentModalOpen(true)
+  }
+
+  function openEditPaymentMethod(method: DemoPaymentMethod) {
+    setEditingPaymentMethodId(method.id)
+    setPaymentDraft({
+      alias: method.alias,
+      lastFour: method.lastFour,
+      cardholderName: '',
+      cardNumber: '',
+      expiry: '',
+      cvv: '',
+    })
+    setPaymentFormError('')
+    setPaymentModalOpen(true)
+  }
+
+  function saveDemoPaymentMethod(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const alias = paymentDraft.alias.trim()
+    let lastFour = paymentDraft.lastFour.trim()
+    if (!alias) {
+      setPaymentFormError('Escribe un nombre para identificar este método.')
+      return
+    }
+    const cardNumber = paymentDraft.cardNumber.replace(/\D/g, '')
+    const hasCardDetails = Boolean(
+      paymentDraft.cardholderName.trim() || cardNumber || paymentDraft.expiry || paymentDraft.cvv,
+    )
+    if (!editingPaymentMethodId || hasCardDetails) {
+      if (
+        !paymentDraft.cardholderName.trim()
+        || cardNumber.length < 13
+        || cardNumber.length > 19
+        || !/^(0[1-9]|1[0-2])\/\d{2}$/.test(paymentDraft.expiry)
+        || !/^\d{3,4}$/.test(paymentDraft.cvv)
+      ) {
+        setPaymentFormError('Completa los datos de prueba de la tarjeta. No uses datos reales.')
+        return
+      }
+      lastFour = cardNumber.slice(-4)
+    } else if (!/^\d{4}$/.test(lastFour)) {
+      setPaymentFormError('Ingresa los datos ficticios de la tarjeta para continuar.')
+      return
+    }
+
+    const method: DemoPaymentMethod = {
+      id: editingPaymentMethodId ?? crypto.randomUUID(),
+      alias,
+      lastFour,
+    }
+    if (editingPaymentMethodId) {
+      setPaymentMethods((current) => current.map((item) => item.id === method.id ? method : item))
+    } else {
+      setPaymentMethods((current) => [...current, method])
+      setSelectedPaymentMethodId(method.id)
+    }
+    closePaymentModal()
+  }
+
+  function deleteDemoPaymentMethod(id: string) {
+    if (!window.confirm('¿Eliminar este método de pago de la simulación?')) return
+    const remaining = paymentMethods.filter((method) => method.id !== id)
+    setPaymentMethods(remaining)
+    if (selectedPaymentMethodId === id) {
+      setSelectedPaymentMethodId(remaining[0]?.id ?? null)
+    }
+  }
+
   async function confirmarCompra() {
     if (!selectedAddress || !carrito.length || savingOrder) return
     setSavingOrder(true)
@@ -352,10 +475,60 @@ export default function CheckoutPage() {
                 <div className="checkout-section-icon checkout-section-icon--blue"><ShieldCheck size={19} /></div>
                 <div className="checkout-panel-title">
                   <h2 id="checkout-payment-title">Pago</h2>
-                  <p>En esta versión no se procesan pagos en línea.</p>
+                  <p>Elige cómo quieres pagar tu pedido.</p>
                 </div>
               </div>
-              <p className="checkout-demo-note">Al confirmar se guardará el pedido en tu cuenta con pago pendiente. No se solicitarán datos bancarios ni se realizará ningún cobro.</p>
+              {paymentMethods.length > 0 && (
+                <div className="checkout-payment-list">
+                  {paymentMethods.map((method) => {
+                    const selected = selectedPaymentMethodId === method.id
+                    return (
+                      <article
+                        key={method.id}
+                        className={`checkout-payment-option${selected ? ' is-selected' : ''}`}
+                      >
+                        <button
+                          type="button"
+                          className="checkout-payment-select"
+                          aria-pressed={selected}
+                          onClick={() => setSelectedPaymentMethodId(method.id)}
+                        >
+                          <span className="checkout-radio-mark" aria-hidden="true" />
+                          <span className="checkout-card-mark">CARD</span>
+                          <span className="checkout-payment-details">
+                            <strong>{method.alias}</strong>
+                            <small>Tarjeta ···· {method.lastFour}</small>
+                          </span>
+                          {selected && <Check className="checkout-payment-check" size={17} aria-label="Seleccionado" />}
+                        </button>
+                        <div className="checkout-payment-actions">
+                          <button type="button" aria-label={`Editar ${method.alias}`} onClick={() => openEditPaymentMethod(method)}>
+                            <Pencil size={14} />
+                          </button>
+                          <button type="button" className="is-danger" aria-label={`Eliminar ${method.alias}`} onClick={() => deleteDemoPaymentMethod(method.id)}>
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+              <div className="checkout-payment-placeholder">
+                <div className="checkout-payment-placeholder-icon"><CreditCard size={19} /></div>
+                <div className="checkout-payment-placeholder-copy">
+                  <strong>{paymentMethods.length ? '¿Quieres agregar otro método?' : 'Añade un método de pago de prueba'}</strong>
+                  <span>Solo se conserva mientras esta sesión está abierta.</span>
+                </div>
+                <button type="button" onClick={openNewPaymentMethod}>
+                  <Plus size={14} /> Añadir método
+                </button>
+              </div>
+              <p className="checkout-demo-note">
+                {selectedPaymentMethodId
+                  ? 'El método seleccionado es solo una simulación; el pedido seguirá con pago pendiente.'
+                  : 'El pedido se guardará con pago pendiente. No se realizará ningún cobro ni se enviarán estos datos al servidor.'}
+              </p>
             </section>
 
             <section className="checkout-panel checkout-products-panel" aria-labelledby="checkout-products-title">
@@ -474,6 +647,107 @@ export default function CheckoutPage() {
               <div className="checkout-modal-actions">
                 <button type="button" className="checkout-cancel-button" onClick={() => setAddressModalOpen(false)} disabled={savingAddress}>Cancelar</button>
                 <button type="submit" className="checkout-form-submit" disabled={savingAddress || !deliveryZones.length}>{savingAddress ? 'Guardando…' : editingAddressId ? 'Guardar cambios' : 'Guardar dirección'}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {paymentModalOpen && (
+        <div className="checkout-modal-backdrop" onClick={closePaymentModal}>
+          <section
+            className="checkout-payment-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="checkout-payment-form-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="checkout-modal-header">
+              <div>
+                <span className="checkout-eyebrow">SIMULACIÓN</span>
+                <h2 id="checkout-payment-form-title">{editingPaymentMethodId ? 'Editar método de pago' : 'Añadir método de pago'}</h2>
+              </div>
+              <button type="button" aria-label="Cerrar modal de pago" onClick={closePaymentModal}><X size={19} /></button>
+            </div>
+            <p className="checkout-payment-simulation-note">
+              Usa únicamente datos ficticios. El número, vencimiento y CVV solo se usan para esta simulación y se descartan al cerrar el formulario; se conserva en esta sesión el alias y solo los últimos cuatro dígitos. No se envía nada al servidor.
+              {editingPaymentMethodId && ' Al editar, deja los datos de tarjeta vacíos para conservar los últimos cuatro dígitos actuales.'}
+            </p>
+            <form onSubmit={saveDemoPaymentMethod} noValidate autoComplete="off">
+              <div className="checkout-form-grid checkout-payment-fields">
+                <label className="checkout-form-full">Alias
+                  <input
+                    type="text"
+                    value={paymentDraft.alias}
+                    onChange={(event) => {
+                      setPaymentDraft((current) => ({ ...current, alias: event.target.value }))
+                      setPaymentFormError('')
+                    }}
+                    placeholder="Ej. Mi tarjeta"
+                    maxLength={40}
+                    required
+                  />
+                </label>
+                <label className="checkout-form-full">Nombre del titular (de prueba)
+                  <input
+                    type="text"
+                    value={paymentDraft.cardholderName}
+                    onChange={(event) => {
+                      setPaymentDraft((current) => ({ ...current, cardholderName: event.target.value }))
+                      setPaymentFormError('')
+                    }}
+                    placeholder="Nombre ficticio"
+                    maxLength={60}
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="checkout-form-full">Número de tarjeta de prueba
+                  <input
+                    type="text"
+                    value={formatCardNumber(paymentDraft.cardNumber)}
+                    onChange={(event) => {
+                      setPaymentDraft((current) => ({ ...current, cardNumber: event.target.value.replace(/\D/g, '').slice(0, 19) }))
+                      setPaymentFormError('')
+                    }}
+                    placeholder="0000 0000 0000 0000"
+                    inputMode="numeric"
+                    maxLength={23}
+                    autoComplete="off"
+                  />
+                </label>
+                <label>Vencimiento de prueba
+                  <input
+                    type="text"
+                    value={paymentDraft.expiry}
+                    onChange={(event) => {
+                      setPaymentDraft((current) => ({ ...current, expiry: formatExpiry(event.target.value) }))
+                      setPaymentFormError('')
+                    }}
+                    placeholder="MM/AA"
+                    inputMode="numeric"
+                    maxLength={5}
+                    autoComplete="off"
+                  />
+                </label>
+                <label>CVV de prueba
+                  <input
+                    type="password"
+                    value={paymentDraft.cvv}
+                    onChange={(event) => {
+                      setPaymentDraft((current) => ({ ...current, cvv: event.target.value.replace(/\D/g, '').slice(0, 4) }))
+                      setPaymentFormError('')
+                    }}
+                    placeholder="000"
+                    inputMode="numeric"
+                    maxLength={4}
+                    autoComplete="off"
+                  />
+                </label>
+              </div>
+              {paymentFormError && <p className="checkout-payment-form-error" role="alert">{paymentFormError}</p>}
+              <div className="checkout-modal-actions">
+                <button type="button" className="checkout-cancel-button" onClick={closePaymentModal}>Cancelar</button>
+                <button type="submit" className="checkout-form-submit">{editingPaymentMethodId ? 'Guardar cambios' : 'Añadir método'}</button>
               </div>
             </form>
           </section>

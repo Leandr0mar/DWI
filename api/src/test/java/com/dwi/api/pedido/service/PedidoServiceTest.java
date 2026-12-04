@@ -1,6 +1,7 @@
 package com.dwi.api.pedido.service;
 
 import com.dwi.api.catalogo.producto.historial.HistorialStockRepository;
+import com.dwi.api.catalogo.producto.historial.HistorialStock;
 import com.dwi.api.catalogo.producto.model.Producto;
 import com.dwi.api.catalogo.producto.repository.ProductoRepository;
 import com.dwi.api.catalogo.sabor.repository.SaborRepository;
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -41,6 +43,7 @@ class PedidoServiceTest {
     private ClienteRepository clienteRepository;
     private DireccionRepository direccionRepository;
     private ProductoRepository productoRepository;
+    private HistorialStockRepository historialStockRepository;
     private DetallePedidoRepository detallePedidoRepository;
     private OfertaService ofertaService;
     private PedidoService pedidoService;
@@ -51,6 +54,7 @@ class PedidoServiceTest {
         clienteRepository = mock(ClienteRepository.class);
         direccionRepository = mock(DireccionRepository.class);
         productoRepository = mock(ProductoRepository.class);
+        historialStockRepository = mock(HistorialStockRepository.class);
         detallePedidoRepository = mock(DetallePedidoRepository.class);
         ofertaService = mock(OfertaService.class);
         pedidoService = new PedidoService(
@@ -61,7 +65,7 @@ class PedidoServiceTest {
                 mock(SaborRepository.class),
                 detallePedidoRepository,
                 mock(HistorialEstadoPedidoRepository.class),
-                mock(HistorialStockRepository.class),
+                historialStockRepository,
                 ofertaService);
     }
 
@@ -118,6 +122,12 @@ class PedidoServiceTest {
 
         List<DetallePedido> detallesGuardados = new ArrayList<>();
         List<Pedido> pedidosGuardados = new ArrayList<>();
+        List<HistorialStock> movimientosGuardados = new ArrayList<>();
+        doAnswer(invocation -> {
+            HistorialStock movimiento = invocation.getArgument(0);
+            movimientosGuardados.add(movimiento);
+            return movimiento;
+        }).when(historialStockRepository).save(any(HistorialStock.class));
         doAnswer(invocation -> {
             List<DetallePedido> detalles = invocation.getArgument(0);
             detallesGuardados.addAll(detalles);
@@ -140,5 +150,7 @@ class PedidoServiceTest {
         assertEquals(new BigDecimal("84.98"), detallesGuardados.get(0).getSubtotal());
         assertEquals(new BigDecimal("12.96"), pedidosGuardados.get(0).getIgv());
         assertEquals(new BigDecimal("89.98"), pedidosGuardados.get(0).getTotal());
+        assertEquals(1, movimientosGuardados.size());
+        assertNull(movimientosGuardados.get(0).getAdministrador());
     }
 }

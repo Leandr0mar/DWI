@@ -23,7 +23,7 @@ public class HistorialStock {
     private Long productoId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_admin")
+    @JoinColumn(name = "id_admin", nullable = true)
     private Administrador administrador;
 
     @Column(name = "cantidad_alterada", nullable = false)

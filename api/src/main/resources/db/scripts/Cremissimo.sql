@@ -228,7 +228,7 @@ CREATE TABLE stripe_webhook_log (
 CREATE TABLE historial_stock (
     id_historial BIGINT AUTO_INCREMENT PRIMARY KEY,
     id_producto BIGINT NULL,
-    id_admin BIGINT NOT NULL,
+    id_admin BIGINT NULL,
     cantidad_alterada INT NOT NULL,
     tipo_movimiento ENUM('INGRESO', 'MERMA', 'VENTA', 'AJUSTE') NOT NULL,
     observacion TEXT,
